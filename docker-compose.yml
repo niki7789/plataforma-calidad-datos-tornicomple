@@ -1,0 +1,37 @@
+# Levanta base de datos + API + interfaz:  docker compose up --build
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ferreteriatornicomple_db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Se ejecutan solo la primera vez (volumen vacío), en orden alfabético.
+      - ./database/01_crear_tablas.sql:/docker-entrypoint-initdb.d/01_crear_tablas.sql:ro
+      - ./database/02_ampliacion_historial.sql:/docker-entrypoint-initdb.d/02_ampliacion_historial.sql:ro
+      - ./database/03_datos_prueba.sql:/docker-entrypoint-initdb.d/03_datos_prueba.sql:ro   # datos sintéticos de demostración
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ferreteriatornicomple_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/ferreteriatornicomple_db
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET en .env}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Defina DEMO_PASSWORD en .env}
+      CORS_ORIGINS: http://localhost:8080
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+  frontend:
+    build:
+      context: ./frontend
+      args: { VITE_API: "http://localhost:8000" }
+    depends_on: [backend]
+    ports: ["8080:80"]
+volumes:
+  pgdata:
